@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plano de Estudos CFG & CGE</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+<style>
+  .progress-bar {
+    transition: width 0.5s ease;
+  }
+  .topic-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 25px -5px rgb(0 0 0 / 0.1);
+  }
+  .completed {
+    opacity: 0.7;
+  }
+</style>
+</head>
+<body class="bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 min-h-screen text-slate-100">
+<div class="container mx-auto px-4 py-8 max-w-5xl">
+  <!-- Header -->
+  <header class="text-center mb-10">
+    <div class="inline-flex items-center gap-3 mb-3">
+      <i class="fas fa-chart-line text-4xl text-emerald-400"></i>
+      <h1 class="text-4xl font-bold bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">
+        Plano de Estudos
+      </h1>
+    </div>
+    <p class="text-xl text-slate-300">Certificações <span class="font-semibold text-emerald-400">CFG</span> → <span class="font-semibold text-cyan-400">CGE</span></p>
+    <p class="text-sm text-slate-400 mt-2">Marque sua evolução e acompanhe o progresso em tempo real</p>
+  </header>
+
+  <!-- Overall Stats -->
+  <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+    <div class="bg-slate-800/60 backdrop-blur rounded-2xl p-6 border border-slate-700">
+      <div class="flex items-center gap-3 mb-2">
+        <i class="fas fa-clock text-emerald-400"></i>
+        <span class="text-slate-400 text-sm">Horas Estudadas</span>
+      </div>
+      <div class="text-3xl font-bold" id="total-studied">0h</div>
+      <div class="text-xs text-slate-500 mt-1">de <span id="total-planned">0h</span> planejadas</div>
+    </div>
+    <div class="bg-slate-800/60 backdrop-blur rounded-2xl p-6 border border-slate-700">
+      <div class="flex items-center gap-3 mb-2">
+        <i class="fas fa-check-circle text-cyan-400"></i>
+        <span class="text-slate-400 text-sm">Progresso Geral</span>
+      </div>
+      <div class="text-3xl font-bold" id="overall-percent">0%</div>
+      <div class="w-full bg-slate-700 rounded-full h-2.5 mt-3">
+        <div id="overall-bar" class="progress-bar bg-gradient-to-r from-emerald-400 to-cyan-400 h-2.5 rounded-full" style="width: 0%"></div>
+      </div>
+    </div>
+    <div class="bg-slate-800/60 backdrop-blur rounded-2xl p-6 border border-slate-700">
+      <div class="flex items-center gap-3 mb-2">
+        <i class="fas fa-tasks text-purple-400"></i>
+        <span class="text-slate-400 text-sm">Tópicos Concluídos</span>
+      </div>
+      <div class="text-3xl font-bold" id="topics-done">0 / 0</div>
+      <div class="text-xs text-slate-500 mt-1">CFG + CGE</div>
+    </div>
+  </div>
+
+  <!-- Certifications -->
+  <div id="certifications" class="space-y-8"></div>
+
+  <!-- Footer actions -->
+  <div class="mt-12 text-center space-x-4">
+    <button onclick="exportProgress()" class="px-5 py-2.5 bg-slate-700 hover:bg-slate-600 rounded-xl text-sm font-medium transition">
+      <i class="fas fa-download mr-2"></i>Exportar Progresso
+    </button>
+    <button onclick="resetProgress()" class="px-5 py-2.5 bg-red-900/50 hover:bg-red-800/50 rounded-xl text-sm font-medium transition">
+      <i class="fas fa-undo mr-2"></i>Resetar Tudo
+    </button>
+  </div>
+
+  <p class="text-center text-xs text-slate-500 mt-8">Seus dados ficam salvos apenas no seu navegador (localStorage).</p>
+</div>
+
+<script>
+const DATA = {
+  CFG: {
+    name: "CFG – Certificação de Especialista em Investimentos",
+    color: "emerald",
+    topics: [
+      { name: "Métodos Quantitativos", hours: 14 },
+      { name: "Economia", hours: 16 },
+      { name: "Análise de Relatórios Financeiros", hours: 18 },
+      { name: "Finanças Corporativas", hours: 8 },
+      { name: "Mercados e Instrumentos Financeiros Parte I", hours: 12 },
+      { name: "Mercados e Instrumentos Financeiros Parte II", hours: 14 },
+      { name: "Teoria Moderna das Carteiras e Modelos de Precificação de Ativos", hours: 12 },
+      { name: "Finanças Comportamentais", hours: 6 },
+      { name: "Política de Investimento", hours: 6 },
+      { name: "Alocação de Ativos", hours: 5 },
+      { name: "Novas Tecnologias em Finanças", hours: 2 },
+      { name: "Ética e Autorregulação", hours: 6 },
+      { name: "Legislação e Regulação", hours: 10 },
+      { name: "REVISÃO", hours: 40 },
+      { name: "Simulados", hours: 33 }
+    ]
+  },
+  CGE: {
+    name: "CGE – Certificação de Especialista em Investimentos",
+    color: "cyan",
+    topics: [
+      { name: "Investimentos Imobiliários", hours: 10 },
+      { name: "Private Equity", hours: 8 },
+      { name: "Securitização de Recebíveis", hours: 6 },
+      { name: "Fundos de Índices", hours: 8 },
+      { name: "Fundos de Investimento das Cadeias Produtivas do Agronegócio (FIAGRO)", hours: 1 },
+      { name: "Investimentos no Exterior", hours: 7 },
+      { name: "Avaliação de Desempenho", hours: 8 },
+      { name: "Gestão de Risco", hours: 5 },
+      { name: "Legislação, Regulação e Tributação", hours: 5 },
+      { name: "REVISÃO", hours: 40 },
+      { name: "Simulados", hours: 12 }
+    ]
+  }
+};
+
+const STORAGE_KEY = "estudo_cfg_cge_progress";
+
+let progress = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+
+function saveProgress() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+  updateStats();
+}
+
+function toggleTopic(cert, index) {
+  const key = `${cert}-${index}`;
+  progress[key] = !progress[key];
+  saveProgress();
+  render();
+}
+
+function getCompletedHours(cert) {
+  return DATA[cert].topics.reduce((sum, topic, i) => {
+    const key = `${cert}-${i}`;
+    return sum + (progress[key] ? topic.hours : 0);
+  }, 0);
+}
+
+function getTotalHours(cert) {
+  return DATA[cert].topics.reduce((sum, t) => sum + t.hours, 0);
+}
+
+function updateStats() {
+  let totalStudied = 0;
+  let totalPlanned = 0;
+  let doneTopics = 0;
+  let totalTopics = 0;
+
+  for (const cert of ["CFG", "CGE"]) {
+    const studied = getCompletedHours(cert);
+    const planned = getTotalHours(cert);
+    totalStudied += studied;
+    totalPlanned += planned;
+    doneTopics += DATA[cert].topics.filter((_, i) => progress[`${cert}-${i}`]).length;
+    totalTopics += DATA[cert].topics.length;
+  }
+
+  document.getElementById("total-studied").textContent = totalStudied + "h";
+  document.getElementById("total-planned").textContent = totalPlanned + "h";
+  const percent = totalPlanned ? Math.round((totalStudied / totalPlanned) * 100) : 0;
+  document.getElementById("overall-percent").textContent = percent + "%";
+  document.getElementById("overall-bar").style.width = percent + "%";
+  document.getElementById("topics-done").textContent = `${doneTopics} / ${totalTopics}`;
+}
+
+function renderCert(certKey) {
+  const cert = DATA[certKey];
+  const studied = getCompletedHours(certKey);
+  const total = getTotalHours(certKey);
+  const percent = total ? Math.round((studied / total) * 100) : 0;
+  const isCFG = certKey === "CFG";
+  const accentBg = isCFG ? "bg-emerald-400" : "bg-cyan-400";
+  const accentText = isCFG ? "text-emerald-400" : "text-cyan-400";
+  const barClass = isCFG ? "bg-emerald-400" : "bg-cyan-400";
+
+  const topicsHtml = cert.topics.map((topic, i) => {
+    const key = `${certKey}-${i}`;
+    const done = !!progress[key];
+    return `
+      <div class="topic-card flex items-center justify-between p-4 bg-slate-800/50 rounded-xl border border-slate-700/50 transition ${done ? 'completed border-emerald-500/30' : ''}">
+        <div class="flex items-center gap-4">
+          <button onclick="toggleTopic('${certKey}', ${i})" 
+                  class="w-6 h-6 rounded-md border-2 flex items-center justify-center transition ${done ? 'bg-emerald-500 border-emerald-500' : 'border-slate-500 hover:border-emerald-400'}">
+            ${done ? '<i class="fas fa-check text-xs text-white"></i>' : ''}
+          </button>
+          <div>
+            <div class="font-medium ${done ? 'line-through text-slate-400' : ''}">${topic.name}</div>
+            <div class="text-xs text-slate-500">${topic.hours}h planejadas</div>
+          </div>
+        </div>
+        <div class="text-sm font-semibold ${done ? 'text-emerald-400' : 'text-slate-400'}">
+          ${done ? 'Concluído' : 'Pendente'}
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  return `
+    <section class="bg-slate-800/40 backdrop-blur rounded-2xl border border-slate-700 overflow-hidden">
+      <div class="p-6 border-b border-slate-700">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h2 class="text-2xl font-bold flex items-center gap-3">
+              <span class="w-3 h-3 rounded-full ${accentBg}"></span>
+              ${certKey}
+            </h2>
+            <p class="text-slate-400 text-sm mt-1">${cert.name}</p>
+          </div>
+          <div class="text-right">
+            <div class="text-2xl font-bold ${accentText}">${percent}%</div>
+            <div class="text-xs text-slate-500">${studied}h / ${total}h</div>
+          </div>
+        </div>
+        <div class="w-full bg-slate-700 rounded-full h-3 mt-4">
+          <div class="progress-bar ${barClass} h-3 rounded-full" style="width: ${percent}%"></div>
+        </div>
+      </div>
+      <div class="p-6 space-y-3">
+        ${topicsHtml}
+      </div>
+    </section>
+  `;
+}
+
+function render() {
+  const container = document.getElementById("certifications");
+  container.innerHTML = renderCert("CFG") + renderCert("CGE");
+  updateStats();
+}
+
+function exportProgress() {
+  const data = JSON.stringify(progress, null, 2);
+  const blob = new Blob([data], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "progresso-cfg-cge.json";
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function resetProgress() {
+  if (confirm("Tem certeza que deseja resetar todo o progresso? Essa ação não pode ser desfeita.")) {
+    progress = {};
+    saveProgress();
+    render();
+  }
+}
+
+// Init
+render();
+</script>
+</body>
+</html>
