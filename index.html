@@ -20,8 +20,15 @@
       <h1 class="text-4xl font-bold bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">Plano de Estudos</h1>
     </div>
     <p class="text-xl text-slate-300">Certificações <span class="font-semibold text-emerald-400">CFG</span> → <span class="font-semibold text-cyan-400">CGE</span></p>
-    <p class="text-sm text-slate-400 mt-2">Marque sua evolução e acompanhe o progresso</p>
+    <p class="text-sm text-slate-400 mt-2">Progresso sincronizado automaticamente via GitHub</p>
   </header>
+
+  <div id="sync-status" class="mb-6 text-center text-sm">
+    <span id="sync-indicator" class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-slate-800 border border-slate-700">
+      <i class="fas fa-circle text-yellow-400 text-xs"></i>
+      <span id="sync-text">Configurando sincronização...</span>
+    </span>
+  </div>
 
   <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
     <div class="bg-slate-800/60 backdrop-blur rounded-2xl p-6 border border-slate-700">
@@ -43,25 +50,28 @@
 
   <div id="certifications" class="space-y-8"></div>
 
-  <div class="mt-12 bg-slate-800/40 rounded-2xl border border-slate-700 p-6">
-    <h3 class="text-lg font-semibold mb-4 flex items-center gap-2"><i class="fas fa-sync-alt text-emerald-400"></i> Sincronizar entre dispositivos</h3>
-    <p class="text-sm text-slate-400 mb-4">Copie o código abaixo e cole em outro dispositivo para transferir o progresso.</p>
-    <div class="flex flex-col sm:flex-row gap-3 mb-4">
-      <textarea id="sync-code" class="flex-1 bg-slate-900 border border-slate-600 rounded-lg p-3 text-sm font-mono" rows="3" placeholder="Código de sincronização aparecerá aqui"></textarea>
-      <div class="flex flex-col gap-2">
-        <button onclick="copySyncCode()" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-medium">Copiar Código</button>
-        <button onclick="importFromCode()" class="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 rounded-lg text-sm font-medium">Importar</button>
-      </div>
-    </div>
-    <div class="flex flex-wrap gap-3">
-      <button onclick="exportProgress()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-sm"><i class="fas fa-download mr-1"></i> Baixar JSON</button>
-      <button onclick="document.getElementById('import-file').click()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-sm"><i class="fas fa-upload mr-1"></i> Importar Arquivo</button>
-      <input type="file" id="import-file" accept=".json" class="hidden" onchange="importFromFile(event)">
-      <button onclick="resetProgress()" class="px-4 py-2 bg-red-900/50 hover:bg-red-800/50 rounded-lg text-sm"><i class="fas fa-undo mr-1"></i> Resetar</button>
+  <div id="config-section" class="mt-12 bg-slate-800/40 rounded-2xl border border-slate-700 p-6 hidden">
+    <h3 class="text-lg font-semibold mb-3 flex items-center gap-2"><i class="fab fa-github text-emerald-400"></i> Configurar Sincronização Automática</h3>
+    <p class="text-sm text-slate-400 mb-4">Para sincronizar automaticamente entre dispositivos, cole um token do GitHub (precisa fazer apenas uma vez por dispositivo).</p>
+    <ol class="text-sm text-slate-300 list-decimal list-inside space-y-1 mb-4">
+      <li>Acesse <a href="https://github.com/settings/tokens?type=beta" target="_blank" class="text-emerald-400 underline">github.com/settings/tokens</a> → Generate new token (Fine-grained)</li>
+      <li>Nome: <code>estudo-cfg-cge</code> | Expiration: 90 days ou No expiration</li>
+      <li>Repository access: Only select repositories → escolha <strong>plano-estudos-cfg-cge</strong></li>
+      <li>Permissions → Contents: Read and write</li>
+      <li>Generate e copie o token</li>
+    </ol>
+    <div class="flex gap-3">
+      <input id="token-input" type="password" placeholder="Cole o token aqui (ghp_...)" class="flex-1 bg-slate-900 border border-slate-600 rounded-lg px-4 py-2 text-sm">
+      <button onclick="saveToken()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-medium">Salvar e Ativar</button>
     </div>
   </div>
 
-  <p class="text-center text-xs text-slate-500 mt-8">Progresso salvo localmente. Use o código acima para transferir entre dispositivos.</p>
+  <div class="mt-8 text-center">
+    <button onclick="forceSync()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded-lg text-sm mr-2"><i class="fas fa-sync mr-1"></i> Forçar Sincronização</button>
+    <button onclick="clearToken()" class="px-4 py-2 bg-red-900/40 hover:bg-red-800/40 rounded-lg text-sm"><i class="fas fa-sign-out-alt mr-1"></i> Remover Token</button>
+  </div>
+
+  <p class="text-center text-xs text-slate-500 mt-8">O progresso é salvo localmente e sincronizado com o GitHub quando o token está configurado.</p>
 </div>
 
 <script>
@@ -105,11 +115,84 @@ const DATA = {
 };
 
 const STORAGE_KEY = "estudo_cfg_cge_progress";
-let progress = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+const TOKEN_KEY = "github_token_estudo";
+const OWNER = "leandrotolentino91-cell";
+const REPO = "plano-estudos-cfg-cge";
+const FILE_PATH = "progress.json";
+
+let progress = {};
+let githubSha = null;
+let syncing = false;
+
+function setStatus(text, color = "yellow") {
+  document.getElementById("sync-text").textContent = text;
+  document.getElementById("sync-indicator").querySelector("i").className = `fas fa-circle text-${color}-400 text-xs`;
+}
+
+async function githubRequest(method, path, body = null) {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) throw new Error("Sem token");
+  const url = `https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}`;
+  const headers = {
+    "Authorization": `Bearer ${token}`,
+    "Accept": "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28"
+  };
+  const options = { method, headers };
+  if (body) options.body = JSON.stringify(body);
+  const res = await fetch(url, options);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+async function loadFromGitHub() {
+  try {
+    const data = await githubRequest("GET", FILE_PATH);
+    githubSha = data.sha;
+    const content = atob(data.content.replace(/\n/g, ""));
+    progress = JSON.parse(content);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+    setStatus("Sincronizado com GitHub", "emerald");
+    return true;
+  } catch (e) {
+    if (e.message.includes("Not Found")) {
+      progress = {};
+      await saveToGitHub();
+      return true;
+    }
+    console.error(e);
+    setStatus("Erro ao carregar do GitHub", "red");
+    return false;
+  }
+}
+
+async function saveToGitHub() {
+  if (syncing) return;
+  syncing = true;
+  setStatus("Salvando no GitHub...", "yellow");
+  try {
+    const content = btoa(unescape(encodeURIComponent(JSON.stringify(progress, null, 2))));
+    const body = {
+      message: "Atualiza progresso de estudos",
+      content,
+      sha: githubSha || undefined
+    };
+    const data = await githubRequest("PUT", FILE_PATH, body);
+    githubSha = data.content.sha;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+    setStatus("Sincronizado com GitHub", "emerald");
+  } catch (e) {
+    console.error(e);
+    setStatus("Erro ao salvar (usando local)", "red");
+  }
+  syncing = false;
+}
 
 function saveProgress() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
-  updateSyncCode();
+  if (localStorage.getItem(TOKEN_KEY)) {
+    saveToGitHub();
+  }
   updateStats();
 }
 
@@ -123,7 +206,6 @@ function toggleTopic(cert, index) {
 function getCompletedHours(cert) {
   return DATA[cert].topics.reduce((sum, topic, i) => sum + (progress[`${cert}-${i}`] ? topic.hours : 0), 0);
 }
-
 function getTotalHours(cert) {
   return DATA[cert].topics.reduce((sum, t) => sum + t.hours, 0);
 }
@@ -144,68 +226,29 @@ function updateStats() {
   document.getElementById("topics-done").textContent = `${doneTopics} / ${totalTopics}`;
 }
 
-function updateSyncCode() {
-  document.getElementById("sync-code").value = JSON.stringify(progress);
+function saveToken() {
+  const token = document.getElementById("token-input").value.trim();
+  if (!token.startsWith("github_pat_") && !token.startsWith("ghp_")) {
+    alert("Token inválido. Deve começar com ghp_ ou github_pat_");
+    return;
+  }
+  localStorage.setItem(TOKEN_KEY, token);
+  document.getElementById("config-section").classList.add("hidden");
+  init();
 }
 
-function copySyncCode() {
-  const ta = document.getElementById("sync-code");
-  ta.select();
-  document.execCommand("copy");
-  alert("Código copiado! Cole no outro dispositivo.");
-}
-
-function importFromCode() {
-  const code = document.getElementById("sync-code").value.trim();
-  if (!code) return alert("Cole o código primeiro.");
-  try {
-    const data = JSON.parse(code);
-    if (confirm("Substituir o progresso atual pelo código importado?")) {
-      progress = data;
-      saveProgress();
-      render();
-      alert("Progresso importado com sucesso!");
-    }
-  } catch (e) {
-    alert("Código inválido.");
+function clearToken() {
+  if (confirm("Remover o token? A sincronização automática será desativada.")) {
+    localStorage.removeItem(TOKEN_KEY);
+    setStatus("Token removido — apenas local", "slate");
+    document.getElementById("config-section").classList.remove("hidden");
   }
 }
 
-function importFromFile(e) {
-  const file = e.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const data = JSON.parse(reader.result);
-      if (confirm("Substituir o progresso atual pelo arquivo?")) {
-        progress = data;
-        saveProgress();
-        render();
-        alert("Importado com sucesso!");
-      }
-    } catch {
-      alert("Arquivo inválido.");
-    }
-  };
-  reader.readAsText(file);
-  e.target.value = "";
-}
-
-function exportProgress() {
-  const blob = new Blob([JSON.stringify(progress, null, 2)], { type: "application/json" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = "progresso-cfg-cge.json";
-  a.click();
-}
-
-function resetProgress() {
-  if (confirm("Resetar todo o progresso?")) {
-    progress = {};
-    saveProgress();
-    render();
-  }
+async function forceSync() {
+  if (!localStorage.getItem(TOKEN_KEY)) return alert("Configure o token primeiro.");
+  await loadFromGitHub();
+  render();
 }
 
 function renderCert(certKey) {
@@ -256,10 +299,33 @@ function renderCert(certKey) {
 function render() {
   document.getElementById("certifications").innerHTML = renderCert("CFG") + renderCert("CGE");
   updateStats();
-  updateSyncCode();
 }
 
-render();
+async function init() {
+  const token = localStorage.getItem(TOKEN_KEY);
+  if (!token) {
+    document.getElementById("config-section").classList.remove("hidden");
+    setStatus("Sincronização desativada", "slate");
+    progress = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+    render();
+    return;
+  }
+  document.getElementById("config-section").classList.add("hidden");
+  setStatus("Carregando do GitHub...", "yellow");
+  const ok = await loadFromGitHub();
+  if (!ok) {
+    progress = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+  }
+  render();
+}
+
+setInterval(() => {
+  if (localStorage.getItem(TOKEN_KEY) && !syncing) {
+    loadFromGitHub().then(() => render());
+  }
+}, 30000);
+
+init();
 </script>
 </body>
 </html>
